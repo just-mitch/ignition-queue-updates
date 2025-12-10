@@ -1,3 +1,9 @@
 [submodule "payload_contracts/lib/forge-std"]
 	path = payload_contracts/lib/forge-std
 	url = https://github.com/foundry-rs/forge-std
+[submodule "payload_contracts/lib/l1-contracts"]
+	path = payload_contracts/lib/l1-contracts
+	url = https://github.com/AztecProtocol/l1-contracts
+[submodule "payload_contracts/lib/openzeppelin-contracts"]
+	path = payload_contracts/lib/openzeppelin-contracts
+	url = https://github.com/OpenZeppelin/openzeppelin-contracts
