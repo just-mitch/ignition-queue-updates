@@ -7,16 +7,21 @@ import {IValidatorSelection} from "l1-contracts/core/interfaces/IValidatorSelect
 import {GovernanceProposer} from "l1-contracts/governance/proposer/GovernanceProposer.sol";
 import {Slot} from "l1-contracts/shared/libraries/TimeMath.sol";
 import {RoundAccounting} from "l1-contracts/governance/proposer/EmpireBase.sol";
+import {Proposal, IGovernance, ProposalState} from "l1-contracts/governance/interfaces/IGovernance.sol";
+import {UncompressedProposalWrapper} from "./UncompressedProposalWrapper.sol";
+import {Timestamp} from "l1-contracts/shared/libraries/TimeMath.sol";
 
 contract GetStats is Test {
-    address immutable governance = 0x1102471Eb3378FEE427121c9EfcEa452E4B6B75e;
-    IValidatorSelection immutable rollup = IValidatorSelection(0x603bb2c05D474794ea97805e8De69bCcFb3bCA12);
-    IPayload immutable payload = IPayload(0x05d2A884760f801C1C59369f6fe576132e8Ef96C);
-    GovernanceProposer immutable governanceProposer = GovernanceProposer(0x06Ef1DcF87E419C48B94a331B252819FADbD63ef);
+    IGovernance public immutable governance = IGovernance(0x1102471Eb3378FEE427121c9EfcEa452E4B6B75e);
+    IValidatorSelection public immutable rollup = IValidatorSelection(0x603bb2c05D474794ea97805e8De69bCcFb3bCA12);
+    IPayload public immutable payload = IPayload(0x05d2A884760f801C1C59369f6fe576132e8Ef96C);
+    GovernanceProposer public immutable governanceProposer =
+        GovernanceProposer(0x06Ef1DcF87E419C48B94a331B252819FADbD63ef);
 
-    function run() public {
-        lookAtRounds();
-    }
+    UncompressedProposalWrapper internal upw = new UncompressedProposalWrapper();
+
+    string[8] internal stateNames =
+        ["Pending", "Active", "Queued", "Executable", "Rejected", "Executed", "Dropped", "Expired"];
 
     function lookAtRounds() public {
         uint256 lifetime = governanceProposer.LIFETIME_IN_ROUNDS();
@@ -52,6 +57,38 @@ contract GetStats is Test {
 
         if (!found) {
             emit log("No good proposal found");
+        }
+    }
+
+    function lookAtProposal(uint256 _proposalId) public {
+        Proposal memory proposal = governance.getProposal(_proposalId);
+        ProposalState state = governance.getProposalState(_proposalId);
+
+        Timestamp pendingThrough = upw.pendingThrough(proposal);
+
+        emit log_named_string("Proposal state", stateNames[uint256(state)]);
+        emit log_named_address("Proposal payload", address(proposal.payload));
+        emit log_named_uint("pendingThrough   ", Timestamp.unwrap(pendingThrough));
+        emit log_named_uint("activeThrough    ", Timestamp.unwrap(upw.activeThrough(proposal)));
+        emit log_named_uint("queuedThrough    ", Timestamp.unwrap(upw.queuedThrough(proposal)));
+        emit log_named_uint("executableThrough", Timestamp.unwrap(upw.executableThrough(proposal)));
+        emit log_named_uint("creation         ", Timestamp.unwrap(proposal.creation));
+        emit log_named_decimal_uint("yeaCount         ", proposal.summedBallot.yea, 18);
+        emit log_named_decimal_uint("nayCount         ", proposal.summedBallot.nay, 18);
+
+        Timestamp ts =
+            Timestamp.wrap(block.timestamp) < pendingThrough ? Timestamp.wrap(block.timestamp) : pendingThrough;
+
+        emit log_named_decimal_uint("power            ", governance.powerAt(msg.sender, ts), 18);
+    }
+
+    function lookAtPayload(address _payload) public {
+        emit log_named_address("Payload", _payload);
+        IPayload.Action[] memory actions = IPayload(_payload).getActions();
+
+        for (uint256 i = 0; i < actions.length; i++) {
+            emit log_named_address("\tTarget", actions[i].target);
+            emit log_named_bytes("\tData  ", actions[i].data);
         }
     }
 }
